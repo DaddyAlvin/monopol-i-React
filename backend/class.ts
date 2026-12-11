@@ -169,12 +169,8 @@ export abstract class Property extends Tile {
         super.onLand(player, game);
 
         const owner = this.owner;
-        if (owner === null) {
-            this.buy(player);
-            return;
-        }
-        if (owner === player || this.isMortgaged) {
-            return;
+        if (owner === null || owner === player || this.isMortgaged) {
+            return; // Gör inget automatiskt om den är ledig – spelaren väljer själv att anropa buy()
         }
 
         const rent = this.calculateRent(game);
@@ -382,7 +378,6 @@ export class Player {
     return board.getTiles().filter(
         (tile): tile is Property => tile instanceof Property && tile.owner === this
     );
-
     }
 
     // Returns true if the player has enough money to pay the given amount.
@@ -406,6 +401,10 @@ export class Player {
         this.position = 10;
         this.jailTurns = 0;
     }
+
+    getJailTurns(): number {
+    return this.jailTurns;
+        }
 
     // Lets the player out of jail.
     leaveJail(): void {
@@ -691,26 +690,41 @@ export class Deck {
     }
 }
 
+export enum TurnPhase {
+    WaitingForRoll = "waiting_for_roll",   // Spelaren ska slå tärning (eller betala/använda kort i fängelse)
+    ActionPhase = "action_phase",          // Spelaren har flyttat och kan köpa fastighet, bygga hus, inteckna eller avsluta tur
+    ResolveDebt = "resolve_debt",          // Spelaren har minus på kontot och måste sälja/inteckna eller gå i konkurs
+    GameOver = "game_over"
+}
+
 export class Game {
     private players: Player[];
     private currentPlayerIndex: number;
     private doublesInARow: number;
     private turnCount: number;
-    // The game ends after this many turns even if no one has gone bankrupt, since the game can get stuck when nobody can trade or build.
-    public maxTurns: number;
+    private phase: TurnPhase;
+    private canRollAgain: boolean;
 
     public chanceDeck: Deck;
     public communityChestDeck: Deck;
     public board: Board;
     public bank: Bank;
     public dice: Dice;
+    // Lägg till detta inne i klassen Game i class.ts:
+    public logs: string[] = [];
+
+    public log(message: string): void {
+        this.logs.push(message);
+        console.log(message); // Behåll om du även vill se det i backend-terminalen
+    }
 
     constructor(players: Player[], chanceDeck: Deck, communityChestDeck: Deck, board: Board, bank: Bank, dice: Dice) {
         this.players = players;
         this.currentPlayerIndex = 0;
         this.doublesInARow = 0;
         this.turnCount = 0;
-        this.maxTurns = 2000;
+        this.phase = TurnPhase.WaitingForRoll;
+        this.canRollAgain = false;
         this.chanceDeck = chanceDeck;
         this.communityChestDeck = communityChestDeck;
         this.board = board;
@@ -718,160 +732,239 @@ export class Game {
         this.dice = dice;
     }
 
-    // Returns all players in the game.
     getPlayers(): Player[] {
         return this.players;
     }
 
-    // Returns the player whose turn it is, or null if there is none.
     getCurrentPlayer(): Player | null {
         return this.players[this.currentPlayerIndex] || null;
     }
 
-    // Starts the game loop, which continues until the game is over (i.e., only one player is left).
-    startGameLoop(): void {
-        while (!this.isGameOver()) {
-            this.gameLoop();
-        }
-        const winner = this.getWinner();
-        if (winner) {
-            console.log(`${winner.name} won the game!`);
-        }
+    getPhase(): TurnPhase {
+        return this.phase;
     }
 
-    // Checks if the game is over, which happens when all players but one have gone bankrupt or the turn limit is reached.
-    isGameOver(): boolean {
-        const activePlayers = this.players.filter(player => !player.getIsBankrupt());
-        return activePlayers.length <= 1 || this.turnCount >= this.maxTurns;
-    }
+    // Returnerar vilka val nuvarande spelare har just nu (perfekt för att rita upp knappar i UI)
+    getAvailableActions(): string[] {
+        const player = this.getCurrentPlayer();
+        if (!player || this.phase === TurnPhase.GameOver) return [];
 
-    // Returns the winner: the last player who has not gone bankrupt, or the player with the highest net worth if the turn limit was reached. Returns null while the game is still going.
-    getWinner(): Player | null {
-        if (!this.isGameOver()) {
-            return null;
+        const actions: string[] = [];
+
+        if (this.phase === TurnPhase.WaitingForRoll) {
+            actions.push("ROLL_DICE");
+            if (player.inJail) {
+                if (player.canAfford(50)) actions.push("PAY_JAIL_FINE");
+                if (player.hasJailCard()) actions.push("USE_JAIL_CARD");
+            }
         }
-        const remaining = this.players.filter(player => !player.getIsBankrupt());
-        return remaining.reduce<Player | null>((richest, player) => {
-            return richest === null || player.getNetWorth(this.board) > richest.getNetWorth(this.board) ? player : richest;
-        }, null);
+
+        if (this.phase === TurnPhase.ActionPhase) {
+            const tile = this.board.getTile(player.position);
+            if (tile instanceof Property && tile.owner === null && player.canAfford(tile.getPrice())) {
+                actions.push("BUY_PROPERTY");
+            }
+            actions.push("MANAGE_PROPERTIES"); // Bygga hus/hotell, inteckna/avinteckna
+            actions.push(this.canRollAgain ? "ROLL_AGAIN" : "END_TURN");
+        }
+
+        if (this.phase === TurnPhase.ResolveDebt) {
+            actions.push("SELL_OR_MORTGAGE");
+            actions.push("DECLARE_BANKRUPTCY");
+        }
+
+        return actions;
     }
 
-    // Executes a single turn for the current player, rolling the dice, moving to the new position, and handling the tile they land on. Then moves to the next player (a double gives the same player another turn).
-    gameLoop(): void {
+    // --- VAL 1: Fängelseval före tärningskast ---
+    payToLeaveJail(): boolean {
+        const player = this.getCurrentPlayer();
+        if (!player || this.phase !== TurnPhase.WaitingForRoll || !player.inJail || !player.canAfford(50)) {
+            return false;
+        }
+        this.bank.collectPayment(player, 50);
+        player.leaveJail();
+        return true;
+    }
+
+    useJailCard(): boolean {
+        const player = this.getCurrentPlayer();
+        if (!player || this.phase !== TurnPhase.WaitingForRoll || !player.inJail || !player.hasJailCard()) {
+            return false;
+        }
+        const card = player.useJailCard();
+        if (card?.origin) {
+            card.origin.returnToBottomCard(card);
+        }
+        player.leaveJail();
+        return true;
+    }
+
+    // --- VAL 2: Slå tärning ---
+    rollDice(): void {
+        const player = this.getCurrentPlayer();
+        if (!player || this.phase !== TurnPhase.WaitingForRoll) return;
+
         this.turnCount++;
-        const currentPlayer = this.players[this.currentPlayerIndex];
-        if (!currentPlayer) return;
-
-        if (currentPlayer.getIsBankrupt()) {
-            this.nextPlayer();
-            return;
-        }
-
-        const wasInJail = currentPlayer.inJail;
+        this.canRollAgain = false;
         const roll = this.dice.roll();
+        const isDouble = this.dice.isDouble();
 
-        // A player in jail only moves if they manage to get out.
-        if (wasInJail && !this.tryLeaveJail(currentPlayer)) {
-            this.nextPlayer();
+        // Hantera tärningskast i fängelse
+        if (player.inJail) {
+            if (isDouble) {
+                player.leaveJail();
+                // Kommer man ut via dubbel får man flytta, men inte slå igen
+                this.moveAndLand(player, roll);
+            } else if (player.addJailTurn() >= 3) {
+                // Tvingas betala $50 efter 3 misslyckade försök
+                this.bank.collectPayment(player, 50);
+                player.leaveJail();
+                if (player.balance < 0) {
+                    this.phase = TurnPhase.ResolveDebt;
+                } else {
+                    this.moveAndLand(player, roll);
+                }
+            } else {
+                // Stannar i fängelse, turen går vidare till ActionPhase (så spelaren kan t.ex. bygga/inteckna innan End Turn)
+                this.phase = TurnPhase.ActionPhase;
+            }
             return;
         }
 
-        // Three doubles in a row sends the player to jail.
-        if (!wasInJail && this.dice.isDouble()) {
+        // Hantera dubbel utanför fängelse
+        if (isDouble) {
             this.doublesInARow++;
             if (this.doublesInARow === 3) {
-                currentPlayer.goToJail();
-                this.nextPlayer();
+                player.goToJail();
+                this.phase = TurnPhase.ActionPhase;
                 return;
             }
+            this.canRollAgain = true;
         }
 
-        currentPlayer.position = this.board.getNewPosition(currentPlayer.position, roll, currentPlayer);
-        const tile = this.board.getTile(currentPlayer.position);
+        this.moveAndLand(player, roll);
+    }
+
+    private moveAndLand(player: Player, roll: number): void {
+        player.position = this.board.getNewPosition(player.position, roll, player);
+        const tile = this.board.getTile(player.position);
         if (tile) {
-            this.handleTileLanding(currentPlayer, tile);
+            this.handleTileLanding(player, tile);
         }
 
-        if (currentPlayer.balance < 0) {
-            this.resolveDebt(currentPlayer);
-        }
-        if (!currentPlayer.getIsBankrupt()) {
-            this.buildOnStreets(currentPlayer);
+        // Hamnade spelaren i fängelse via ruta/kort får den inte slå igen
+        if (player.inJail) {
+            this.canRollAgain = false;
         }
 
-        // A double gives the player another turn, unless they got out of jail with it, went to jail or went bankrupt.
-        if (!wasInJail && this.dice.isDouble() && !currentPlayer.inJail && !currentPlayer.getIsBankrupt()) {
-            return;
+        if (player.balance < 0) {
+            this.phase = TurnPhase.ResolveDebt;
+        } else {
+            this.phase = TurnPhase.ActionPhase;
         }
-        this.nextPlayer();
     }
 
-    // Moves on to the next player and resets the doubles counter.
-    nextPlayer(): void {
-        this.doublesInARow = 0;
-        this.currentPlayerIndex = (this.currentPlayerIndex + 1) % this.players.length;
-    }
+    // --- VAL 3: Köpa fastigheten spelaren står på ---
+    buyCurrentProperty(): boolean {
+        const player = this.getCurrentPlayer();
+        if (!player || this.phase !== TurnPhase.ActionPhase) return false;
 
-    // Tries to get a player out of jail by using a card, rolling a double or paying $50 after three turns. Returns true if the player is free to move.
-    tryLeaveJail(player: Player): boolean {
-        if (player.hasJailCard()) {
-            const card = player.useJailCard();
-            if (card && card.origin) {
-                card.origin.returnToBottomCard(card);
-            }
-            player.leaveJail();
-            return true;
-        }
-        if (this.dice.isDouble()) {
-            player.leaveJail();
-            return true;
-        }
-        if (player.addJailTurn() >= 3) {
-            this.bank.collectPayment(player, 50);
-            player.leaveJail();
-            return true;
+        const tile = this.board.getTile(player.position);
+        if (tile instanceof Property) {
+            return tile.buy(player);
         }
         return false;
     }
 
-    // Lets the player build houses and hotels on their streets as long as they keep a reserve of $500.
-    buildOnStreets(player: Player): void {
-        for (const property of player.getProperties(this.board)) {
-            if (property instanceof Street && player.balance > 500) {
-                if (!property.buildHouse(this)) {
-                    property.buildHotel(this);
-                }
-            }
+    // --- VAL 4: Bygga, sälja och inteckna ---
+    buildHouse(street: Street): boolean {
+        const player = this.getCurrentPlayer();
+        if (!player || street.owner !== player || this.phase !== TurnPhase.ActionPhase) return false;
+        return street.buildHouse(this);
+    }
+
+    buildHotel(street: Street): boolean {
+        const player = this.getCurrentPlayer();
+        if (!player || street.owner !== player || this.phase !== TurnPhase.ActionPhase) return false;
+        return street.buildHotel(this);
+    }
+
+    sellHouse(street: Street, count: number = 1): void {
+        const player = this.getCurrentPlayer();
+        if (!player || street.owner !== player) return;
+        this.bank.sellHouses(street, count);
+        this.checkDebtResolved(player);
+    }
+
+    sellHotel(street: Street): void {
+        const player = this.getCurrentPlayer();
+        if (!player || street.owner !== player) return;
+        this.bank.sellHotels(street, 1);
+        this.checkDebtResolved(player);
+    }
+
+    mortgageProperty(property: Property): void {
+        const player = this.getCurrentPlayer();
+        if (!player || property.owner !== player) return;
+        property.mortgage();
+        this.checkDebtResolved(player);
+    }
+
+    unmortgageProperty(property: Property): void {
+        const player = this.getCurrentPlayer();
+        if (!player || property.owner !== player || this.phase !== TurnPhase.ActionPhase) return;
+        property.unmortgage();
+    }
+
+    private checkDebtResolved(player: Player): void {
+        if (this.phase === TurnPhase.ResolveDebt && player.balance >= 0) {
+            this.phase = TurnPhase.ActionPhase;
         }
     }
 
-    // Tries to raise money for a player in debt by selling buildings and mortgaging properties. The player goes bankrupt if that is not enough.
-    resolveDebt(player: Player): void {
-        const properties = player.getProperties(this.board);
+    // --- VAL 5: Gå i konkurs (om spelaren inte kan/vill betala sin skuld) ---
+    declareBankruptcy(): void {
+        const player = this.getCurrentPlayer();
+        if (!player || this.phase !== TurnPhase.ResolveDebt) return;
 
-        for (const property of properties) {
-            if (player.balance >= 0) return;
-            if (property instanceof Street) {
-                if (property.hasHotel()) {
-                    this.bank.sellHotels(property, 1);
-                }
-                if (property.getHouses() > 0) {
-                    this.bank.sellHouses(property, property.getHouses());
-                }
-            }
-        }
-
-        for (const property of properties) {
-            if (player.balance >= 0) return;
-            property.mortgage();
-        }
-
-        if (player.balance < 0) {
-            player.declareBankrupt(this.board);
-        }
+        player.declareBankrupt(this.board);
+        this.canRollAgain = false;
+        this.advanceToNextPlayer();
     }
 
-    // Draws a card from the given deck, applies it to the player and puts it at the bottom of the deck again (unless the player keeps it).
+    // --- VAL 6: Avsluta sin tur (eller slå igen vid dubbel) ---
+    endTurn(): boolean {
+        const player = this.getCurrentPlayer();
+        if (!player || this.phase !== TurnPhase.ActionPhase) return false;
+
+        if (this.canRollAgain && !player.inJail) {
+            this.phase = TurnPhase.WaitingForRoll;
+            return true;
+        }
+
+        this.advanceToNextPlayer();
+        return true;
+    }
+
+    private advanceToNextPlayer(): void {
+        const activePlayers = this.players.filter(p => !p.getIsBankrupt());
+        if (activePlayers.length <= 1) {
+            this.phase = TurnPhase.GameOver;
+            return;
+        }
+
+        this.doublesInARow = 0;
+        this.canRollAgain = false;
+
+        do {
+            this.currentPlayerIndex = (this.currentPlayerIndex + 1) % this.players.length;
+        } while (this.players[this.currentPlayerIndex]?.getIsBankrupt());
+
+        this.phase = TurnPhase.WaitingForRoll;
+    }
+
+    // Behåll drawCard() och handleTileLanding() precis som du redan har skrivit dem
     drawCard(player: Player, deck: Deck): void {
         const card = deck.drawCard();
         if (!card) return;
@@ -883,7 +976,6 @@ export class Game {
             deck.returnToBottomCard(card);
         }
 
-        // If the card moved the player, they land on the new tile.
         if (player.position !== oldPosition && !player.inJail) {
             const tile = this.board.getTile(player.position);
             if (tile) {
@@ -892,7 +984,6 @@ export class Game {
         }
     }
 
-    // Handles the effect of a player landing on a tile.
     handleTileLanding(player: Player, tile: Tile): void {
         if (tile instanceof Property) {
             tile.onLand(player, this);
@@ -916,5 +1007,14 @@ export class Game {
             case TileType.Property:
                 break;
         }
+    }
+
+    isGameOver(): boolean {
+        return this.phase === TurnPhase.GameOver;
+    }
+
+    getWinner(): Player | null {
+        if (!this.isGameOver()) return null;
+        return this.players.find(p => !p.getIsBankrupt()) || null;
     }
 }
