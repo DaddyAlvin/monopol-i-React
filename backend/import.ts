@@ -1,5 +1,5 @@
-export * from "./class.js";
+export * from "./index.js";
 
-import { Game, Player, Property, Street, Utility, Station, Card, TileType, ColorGroup } from "./class.js";
+import * as backend from "./index.js";
 
-export default { Game, Player, Property, Street, Utility, Station, Card, TileType, ColorGroup };
+export default backend;

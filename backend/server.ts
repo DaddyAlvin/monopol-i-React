@@ -9,8 +9,8 @@ import {
     Property,
     Street,
     TurnPhase
-} from "./class.js";
-import { createDecks, populateStandardBoard } from "./boardData.js";
+} from "./index.js";
+import { createDecks, populateStandardBoard } from "./classes/boardData.js";
 
 const app = express();
 app.use(cors());

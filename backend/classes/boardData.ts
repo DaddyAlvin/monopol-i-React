@@ -1,15 +1,9 @@
-import {
-    Board,
-    Card,
-    ColorGroup,
-    Deck,
-    Game,
-    Station,
-    Street,
-    Tile,
-    TileType,
-    Utility
-} from "./class.js";
+import { ColorGroup, TileType } from "./enum.js";
+import { Board } from "./board.js";
+import { Card } from "./card.js";
+import { Deck } from "./deck.js";
+import type { Game } from "./game.js";
+import { Station, Street, Tile, Utility } from "./property.js";
 
 export function populateStandardBoard(board: Board, game: Game): void {
     // Sida 1: Gå -> Fängelse (0-10)
