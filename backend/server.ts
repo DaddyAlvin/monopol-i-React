@@ -9,6 +9,19 @@ app.get("/api/status", (req: Request, res: Response) => {
   res.json({ meddelande: "Monopol-servern är igång!" });
 });
 
-app.listen(3000, () => {
-  console.log("Server körs på http://localhost:3000");
+const gameLogs: string[] = [
+  "Spelet har startat",
+  "Spelare 1 slog tärningen"
+];
+
+app.get("/api/logs", (req, res) => {
+  res.json({ logs: gameLogs });
+});
+
+app.get("/logs", (req, res) => {
+  res.json({ logs: gameLogs });
+});
+
+app.listen(3001, () => {
+  console.log("Server körs på http://localhost:3001");
 });
