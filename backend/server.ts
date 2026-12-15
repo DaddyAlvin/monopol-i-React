@@ -19,12 +19,18 @@ app.use(express.json());
 // Spelet börjar som null tills spelarna startar en omgång via /api/game/start
 let game: Game | null = null;
 
+// Loggarna skickas utan tidsstämpel, eftersom en tidsstämpel som sätts här skulle bli tiden för hämtningen och inte tiden då händelsen hände.
 function formatLogs(rawLogs: string[]) {
     return rawLogs.map((msg) => ({
         message: msg,
-        timestamp: new Date().toLocaleTimeString("sv-SE"),
         level: "GAME"
     }));
+}
+
+// Beskrivningar av de kort en spelare håller i handen (t.ex. frikort från fängelset).
+function getCardDescriptions(player: Player): string[] {
+    const cards = (player as Player & { cards?: { getDescription(): string }[] }).cards ?? [];
+    return cards.map((card) => card.getDescription());
 }
 
 function createNewGame(playerNames: string[], startingBalance = 1500): Game {
@@ -76,8 +82,11 @@ function getGameState() {
                   position: currentPlayer.position,
                   tileName: currentTile?.getName() ?? "Okänd ruta",
                   tilePrice: currentTile instanceof Property ? currentTile.getPrice() : null,
+                  // Vem som äger rutan spelaren står på (null om ingen äger den eller om rutan inte är en fastighet)
+                  tileOwner: currentTile instanceof Property ? currentTile.owner?.name ?? null : null,
                   inJail: currentPlayer.inJail,
                   hasJailCard: currentPlayer.hasJailCard(),
+                  cards: getCardDescriptions(currentPlayer),
                   properties: currentPlayer.getProperties(game.board).map((p) => ({
                       id: p.getTileId(),
                       name: p.getName(),
@@ -93,7 +102,9 @@ function getGameState() {
             balance: p.balance,
             position: p.position,
             inJail: p.inJail,
-            isBankrupt: p.getIsBankrupt()
+            isBankrupt: p.getIsBankrupt(),
+            cards: getCardDescriptions(p),
+            propertyNames: p.getProperties(game!.board).map((property) => property.getName())
         })),
         availableActions: game.getAvailableActions(),
         logs: formatLogs(game.logs)

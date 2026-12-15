@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
-import './App.css'
 
 type LogEntry = {
   message: string
-  timestamp?: string
   level?: string
 }
 
@@ -28,8 +26,10 @@ type GameState = {
     position: number
     tileName: string
     tilePrice: number | null
+    tileOwner: string | null
     inJail: boolean
     hasJailCard: boolean
+    cards: string[]
     properties: OwnedProperty[]
   } | null
   players: {
@@ -38,6 +38,8 @@ type GameState = {
     position: number
     inJail: boolean
     isBankrupt: boolean
+    cards: string[]
+    propertyNames: string[]
   }[]
   availableActions: string[]
   logs: LogEntry[]
@@ -157,258 +159,224 @@ function App() {
   const logs = gameState?.logs ?? []
 
   return (
-    <main style={{ minHeight: '100vh', background: '#0b0b10', color: '#f4f1fa', padding: '48px 24px', fontFamily: 'system-ui, sans-serif' }}>
-      <section style={{ maxWidth: 960, margin: '0 auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <p style={{ color: '#b987ff', letterSpacing: '0.14em', textTransform: 'uppercase', fontSize: 12, fontWeight: 700, margin: 0 }}>
-              Monopol · Interaktiv panel
-            </p>
-            <h1 style={{ fontSize: 'clamp(28px, 5vw, 44px)', margin: '6px 0' }}>
-              {gameState?.started ? 'Spelkontroll & Loggar' : 'Ny spelomgång'}
-            </h1>
-          </div>
+    <main>
+      <h1>Monopol</h1>
+      <h2>{gameState?.started ? 'Spelkontroll och loggar' : 'Ny spelomgång'}</h2>
 
-          {gameState?.started && (
-            <button
-              onClick={() => void resetToLobby()}
-              disabled={loading}
-              style={secondaryBtnStyle}
-            >
-              Avsluta / Lobby
-            </button>
-          )}
-        </div>
+      {gameState?.started && (
+        <button onClick={() => void resetToLobby()} disabled={loading}>
+          Avsluta / Lobby
+        </button>
+      )}
 
-        {error && (
-          <div style={{ marginTop: 16, padding: 14, borderRadius: 8, background: '#2b1418', border: '1px solid #a82c2c', color: '#ff9b9b' }}>
-            {error}
-          </div>
-        )}
+      {error && <p>Fel: {error}</p>}
 
-        {/* --- VY 1: LOBBY (när inget spel är igång) --- */}
-        {gameState && !gameState.started && (
-          <form onSubmit={(e) => void startGame(e)} style={{ marginTop: 24, padding: 24, borderRadius: 12, border: '1px solid #302b39', background: '#15131b' }}>
-            <h2 style={{ marginTop: 0, fontSize: 20 }}>Ställ in spelare & regler</h2>
-            <p style={{ color: '#aaa6b5', fontSize: 14, marginTop: 4 }}>
-              Lägg till 2–6 spelare och välj startkapital för att dra igång matchen på servern.
-            </p>
+      {/* Vy 1: lobby (när inget spel är igång) */}
+      {gameState && !gameState.started && (
+        <form onSubmit={(e) => void startGame(e)}>
+          <h2>Ställ in spelare och regler</h2>
+          <p>Lägg till 2-6 spelare och välj startkapital för att starta matchen på servern.</p>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 18 }}>
-              {playerNames.map((name, index) => (
-                <div key={index} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                  <span style={{ color: '#a78bc9', width: 24, fontWeight: 700 }}>{index + 1}.</span>
-                  <input
-                    type="text"
-                    value={name}
-                    placeholder={`Namn på spelare ${index + 1}`}
-                    onChange={(e) => updatePlayerName(index, e.target.value)}
-                    required
-                    style={inputStyle}
-                  />
-                  {playerNames.length > 2 && (
-                    <button
-                      type="button"
-                      onClick={() => removePlayerSlot(index)}
-                      style={smallBtnStyle}
-                    >
-                      Ta bort
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {playerNames.length < 6 && (
-              <button
-                type="button"
-                onClick={addPlayerSlot}
-                style={{ ...secondaryBtnStyle, marginTop: 12, fontSize: 13, padding: '8px 14px' }}
-              >
-                + Lägg till spelare
-              </button>
-            )}
-
-            <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid #2a2633' }}>
-              <label style={{ display: 'block', fontSize: 13, color: '#aaa6b5', marginBottom: 6 }}>
-                Startkapital per spelare ($)
+          {playerNames.map((name, index) => (
+            <div key={index}>
+              <label>
+                Spelare {index + 1}:{' '}
+                <input
+                  type="text"
+                  value={name}
+                  placeholder={`Namn på spelare ${index + 1}`}
+                  onChange={(e) => updatePlayerName(index, e.target.value)}
+                  required
+                />
               </label>
+              {playerNames.length > 2 && (
+                <button type="button" onClick={() => removePlayerSlot(index)}>
+                  Ta bort
+                </button>
+              )}
+            </div>
+          ))}
+
+          {playerNames.length < 6 && (
+            <p>
+              <button type="button" onClick={addPlayerSlot}>
+                Lägg till spelare
+              </button>
+            </p>
+          )}
+
+          <p>
+            <label>
+              Startkapital per spelare ($):{' '}
               <input
                 type="number"
                 min={100}
                 step={100}
                 value={startingBalance}
                 onChange={(e) => setStartingBalance(Number(e.target.value))}
-                style={{ ...inputStyle, maxWidth: 180 }}
               />
-            </div>
+            </label>
+          </p>
 
-            <div style={{ marginTop: 24 }}>
-              <button type="submit" disabled={loading} style={primaryBtnStyle}>
-                {loading ? 'Startar spel...' : '🚀 Starta Monopol'}
-              </button>
-            </div>
-          </form>
-        )}
+          <button type="submit" disabled={loading}>
+            {loading ? 'Startar spel...' : 'Starta Monopol'}
+          </button>
+        </form>
+      )}
 
-        {/* --- VY 2: AKTIVT SPEL --- */}
-        {gameState?.started && (
-          <>
-            {/* Spelaröversikt */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginTop: 20 }}>
-              {gameState.players.map((p) => {
-                const isTurn = p.name === current?.name
-                return (
-                  <div
-                    key={p.name}
-                    style={{
-                      padding: 16,
-                      borderRadius: 12,
-                      border: isTurn ? '2px solid #8b3dff' : '1px solid #302b39',
-                      background: '#111016',
-                      opacity: p.isBankrupt ? 0.5 : 1,
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-                      <span>{p.name} {isTurn ? '🎲' : ''}</span>
-                      <span style={{ color: p.balance < 0 ? '#ff9b9b' : '#9bffb0' }}>${p.balance}</span>
-                    </div>
-                    <p style={{ color: '#aaa6b5', fontSize: 13, margin: '6px 0 0' }}>
-                      Ruta: {p.position} {p.inJail ? '· I fängelse' : ''} {p.isBankrupt ? '· Bankrutt' : ''}
-                    </p>
+      {/* Vy 2: aktivt spel */}
+      {gameState?.started && (
+        <>
+          <hr />
+
+          <h2>Spelare</h2>
+          <ul>
+            {gameState.players.map((p) => {
+              const isTurn = p.name === current?.name
+              return (
+                <li key={p.name}>
+                  <div>
+                    <strong>{p.name}</strong>
+                    {isTurn ? ' (har turen)' : ''} - ${p.balance}
                   </div>
-                )
-              })}
-            </div>
+                  <div>
+                    Ruta: {p.position}
+                    {p.inJail ? ', i fängelse' : ''}
+                    {p.isBankrupt ? ', bankrutt' : ''}
+                  </div>
+                  <div>Kort: {p.cards.length > 0 ? p.cards.join(', ') : 'inga'}</div>
+                  <div>Fastigheter: {p.propertyNames.length > 0 ? p.propertyNames.join(', ') : 'inga'}</div>
+                </li>
+              )
+            })}
+          </ul>
 
-            {/* Aktiva spelarval */}
-            {current && !gameState.isGameOver && (
-              <div style={{ marginTop: 20, padding: 20, borderRadius: 12, border: '1px solid #302b39', background: '#15131b' }}>
-                <p style={{ margin: '0 0 4px', color: '#aaa6b5', fontSize: 13 }}>
-                  Nuvarande tur: <strong style={{ color: '#f4f1fa' }}>{current.name}</strong> · Står på:{' '}
-                  <strong style={{ color: '#c6a5ff' }}>{current.tileName}</strong> (Senaste slag: {gameState.lastRoll ?? '—'})
+          {/* Aktiva spelarval */}
+          {current && !gameState.isGameOver && (
+            <>
+              <hr />
+
+              <h2>Nuvarande tur: {current.name}</h2>
+              <p>Saldo: ${current.balance}</p>
+              <p>
+                Står på: {current.tileName} (senaste slag: {gameState.lastRoll ?? '-'})
+              </p>
+              {current.tilePrice !== null && (
+                <p>
+                  {current.tileOwner
+                    ? `Rutan ägs av ${current.tileOwner}.`
+                    : `Ingen äger rutan (pris $${current.tilePrice}).`}
                 </p>
+              )}
+              <p>Kort: {current.cards.length > 0 ? current.cards.join(', ') : 'inga'}</p>
 
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
-                  {actions.includes('ROLL_DICE') && (
-                    <button onClick={() => void sendAction('ROLL_DICE')} disabled={loading} style={primaryBtnStyle}>
-                      🎲 Slå tärning
-                    </button>
-                  )}
+              <div>
+                {actions.includes('ROLL_DICE') && (
+                  <button onClick={() => void sendAction('ROLL_DICE')} disabled={loading}>
+                    Slå tärning
+                  </button>
+                )}
 
-                  {actions.includes('ROLL_AGAIN') && (
-                    <button onClick={() => void sendAction('ROLL_AGAIN')} disabled={loading} style={primaryBtnStyle}>
-                      🎲 Slå igen (Dubbel!)
-                    </button>
-                  )}
+                {actions.includes('ROLL_AGAIN') && (
+                  <button onClick={() => void sendAction('ROLL_AGAIN')} disabled={loading}>
+                    Slå igen (dubbel)
+                  </button>
+                )}
 
-                  {actions.includes('PAY_JAIL_FINE') && (
-                    <button onClick={() => void sendAction('PAY_JAIL_FINE')} disabled={loading} style={secondaryBtnStyle}>
-                      Betala $50 (lämna fängelse)
-                    </button>
-                  )}
+                {actions.includes('PAY_JAIL_FINE') && (
+                  <button onClick={() => void sendAction('PAY_JAIL_FINE')} disabled={loading}>
+                    Betala $50 (lämna fängelse)
+                  </button>
+                )}
 
-                  {actions.includes('USE_JAIL_CARD') && (
-                    <button onClick={() => void sendAction('USE_JAIL_CARD')} disabled={loading} style={secondaryBtnStyle}>
-                      Använd frikort
-                    </button>
-                  )}
+                {actions.includes('USE_JAIL_CARD') && (
+                  <button onClick={() => void sendAction('USE_JAIL_CARD')} disabled={loading}>
+                    Använd frikort
+                  </button>
+                )}
 
-                  {actions.includes('BUY_PROPERTY') && (
-                    <button onClick={() => void sendAction('BUY_PROPERTY')} disabled={loading} style={buyBtnStyle}>
-                      🏠 Köp {current.tileName} (${current.tilePrice})
-                    </button>
-                  )}
+                {actions.includes('BUY_PROPERTY') && (
+                  <button onClick={() => void sendAction('BUY_PROPERTY')} disabled={loading}>
+                    Köp {current.tileName} (${current.tilePrice})
+                  </button>
+                )}
 
-                  {actions.includes('DECLARE_BANKRUPTCY') && (
-                    <button onClick={() => void sendAction('DECLARE_BANKRUPTCY')} disabled={loading} style={dangerBtnStyle}>
-                      Förklara dig bankrutt
-                    </button>
-                  )}
+                {actions.includes('DECLARE_BANKRUPTCY') && (
+                  <button onClick={() => void sendAction('DECLARE_BANKRUPTCY')} disabled={loading}>
+                    Förklara dig bankrutt
+                  </button>
+                )}
 
-                  {actions.includes('END_TURN') && (
-                    <button onClick={() => void sendAction('END_TURN')} disabled={loading} style={secondaryBtnStyle}>
-                      Avsluta tur →
-                    </button>
-                  )}
-                </div>
-
-                {/* Spelarens ägda fastigheter */}
-                {current.properties.length > 0 && (
-                  <div style={{ marginTop: 18, borderTop: '1px solid #2a2633', paddingTop: 14 }}>
-                    <p style={{ margin: '0 0 10px', fontSize: 13, color: '#aaa6b5' }}>Dina fastigheter:</p>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {current.properties.map((prop) => (
-                        <div key={prop.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, background: '#111016', padding: '8px 12px', borderRadius: 8 }}>
-                          <span style={{ fontSize: 14 }}>
-                            {prop.name} {prop.isMortgaged ? '(Intecknad)' : ''} {prop.hasHotel ? '🏨' : prop.houses > 0 ? `🏠x${prop.houses}` : ''}
-                          </span>
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            {prop.canBuild && prop.houses < 4 && (
-                              <button onClick={() => void sendAction('BUILD_HOUSE', prop.id)} style={smallBtnStyle}>+ Hus</button>
-                            )}
-                            {prop.canBuild && prop.houses === 4 && !prop.hasHotel && (
-                              <button onClick={() => void sendAction('BUILD_HOTEL', prop.id)} style={smallBtnStyle}>+ Hotell</button>
-                            )}
-                            {prop.houses > 0 && (
-                              <button onClick={() => void sendAction('SELL_HOUSE', prop.id)} style={smallBtnStyle}>Sälj hus</button>
-                            )}
-                            {!prop.isMortgaged && prop.houses === 0 && !prop.hasHotel && (
-                              <button onClick={() => void sendAction('MORTGAGE', prop.id)} style={smallBtnStyle}>Inteckna</button>
-                            )}
-                            {prop.isMortgaged && (
-                              <button onClick={() => void sendAction('UNMORTGAGE', prop.id)} style={smallBtnStyle}>Lös in</button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                {actions.includes('END_TURN') && (
+                  <button onClick={() => void sendAction('END_TURN')} disabled={loading}>
+                    Avsluta tur
+                  </button>
                 )}
               </div>
-            )}
 
-            {gameState.isGameOver && (
-              <div style={{ marginTop: 20, padding: 20, borderRadius: 12, background: '#1e162b', border: '1px solid #8b3dff' }}>
-                <h2 style={{ margin: 0 }}>Spelet är slut! Vinnare: {gameState.winner}</h2>
-              </div>
-            )}
-
-            {/* Händelselogg */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', color: '#aaa6b5', fontSize: 13, margin: '24px 0 10px' }}>
-              <span>Händelselogg ({logs.length} rader)</span>
-              <button onClick={() => void fetchGameState()} style={{ background: 'none', border: 'none', color: '#b987ff', cursor: 'pointer', fontSize: 13 }}>
-                Uppdatera nu
-              </button>
-            </div>
-
-            <div aria-live="polite" style={{ minHeight: 240, maxHeight: '45vh', overflow: 'auto', border: '1px solid #302b39', borderRadius: 12, background: '#111016', padding: 16 }}>
-              {logs.length === 0 ? (
-                <p style={{ color: '#888391', margin: 0 }}>Inga loggar att visa ännu.</p>
-              ) : (
-                <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-                  {[...logs].reverse().map((log, index) => (
-                    <li key={`${log.timestamp ?? 'log'}-${index}`} style={{ display: 'flex', gap: 12, borderBottom: '1px solid #24212b', padding: '10px 0', fontFamily: 'ui-monospace, SFMono-Regular, monospace', fontSize: 13, overflowWrap: 'anywhere' }}>
-                      <span style={{ color: '#a78bc9', whiteSpace: 'nowrap' }}>{log.timestamp ?? '—'}</span>
-                      {log.level && <strong style={{ color: '#c6a5ff', minWidth: 48 }}>{log.level}</strong>}
-                      <span>{log.message}</span>
-                    </li>
-                  ))}
-                </ol>
+              {/* Spelarens ägda fastigheter */}
+              {current.properties.length > 0 && (
+                <>
+                  <h3>Dina fastigheter</h3>
+                  <ul>
+                    {current.properties.map((prop) => (
+                      <li key={prop.id}>
+                        {prop.name}
+                        {prop.isMortgaged ? ' (intecknad)' : ''}
+                        {prop.hasHotel ? ' - hotell' : prop.houses > 0 ? ` - ${prop.houses} hus` : ''}{' '}
+                        {prop.canBuild && prop.houses < 4 && !prop.hasHotel && (
+                          <button onClick={() => void sendAction('BUILD_HOUSE', prop.id)}>+ Hus</button>
+                        )}
+                        {prop.canBuild && prop.houses === 4 && !prop.hasHotel && (
+                          <button onClick={() => void sendAction('BUILD_HOTEL', prop.id)}>+ Hotell</button>
+                        )}
+                        {prop.houses > 0 && (
+                          <button onClick={() => void sendAction('SELL_HOUSE', prop.id)}>Sälj hus</button>
+                        )}
+                        {!prop.isMortgaged && prop.houses === 0 && !prop.hasHotel && (
+                          <button onClick={() => void sendAction('MORTGAGE', prop.id)}>Inteckna</button>
+                        )}
+                        {prop.isMortgaged && (
+                          <button onClick={() => void sendAction('UNMORTGAGE', prop.id)}>Lös in</button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </>
               )}
-            </div>
-          </>
-        )}
-      </section>
+            </>
+          )}
+
+          {gameState.isGameOver && (
+            <>
+              <hr />
+              <h2>Spelet är slut. Vinnare: {gameState.winner}</h2>
+            </>
+          )}
+
+          {/* Händelselogg */}
+          <hr />
+          <h2>Händelselogg ({logs.length} rader)</h2>
+          <button onClick={() => void fetchGameState()}>Uppdatera nu</button>
+
+          <div aria-live="polite">
+            {logs.length === 0 ? (
+              <p>Inga loggar att visa ännu.</p>
+            ) : (
+              <ul>
+                {[...logs].reverse().map((log, index) => (
+                  <li key={index}>
+                    {log.level ? `[${log.level}] ` : ''}
+                    {log.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
     </main>
   )
 }
-
-const inputStyle: React.CSSProperties = { flex: 1, maxWidth: 320, padding: '10px 12px', borderRadius: 8, border: '1px solid #393342', background: '#111016', color: '#f4f1fa', font: 'inherit' }
-const primaryBtnStyle: React.CSSProperties = { padding: '10px 18px', border: 0, borderRadius: 8, background: '#8b3dff', color: 'white', fontWeight: 700, cursor: 'pointer' }
-const buyBtnStyle: React.CSSProperties = { padding: '10px 18px', border: 0, borderRadius: 8, background: '#228b54', color: 'white', fontWeight: 700, cursor: 'pointer' }
-const secondaryBtnStyle: React.CSSProperties = { padding: '10px 18px', border: '1px solid #393342', borderRadius: 8, background: '#1e1b26', color: '#f4f1fa', fontWeight: 600, cursor: 'pointer' }
-const dangerBtnStyle: React.CSSProperties = { padding: '10px 18px', border: 0, borderRadius: 8, background: '#a82c2c', color: 'white', fontWeight: 700, cursor: 'pointer' }
-const smallBtnStyle: React.CSSProperties = { padding: '5px 10px', border: '1px solid #393342', borderRadius: 6, background: '#1e1b26', color: '#f4f1fa', fontSize: 12, cursor: 'pointer' }
 
 export default App
