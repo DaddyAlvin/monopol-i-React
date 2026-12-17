@@ -29,11 +29,45 @@ function formatLogs(rawLogs: string[]) {
 
 // Beskrivningar av de kort en spelare håller i handen (t.ex. frikort från fängelset).
 function getCardDescriptions(player: Player): string[] {
-    const cards = (player as Player & { cards?: { getDescription(): string }[] }).cards ?? [];
-    return cards.map((card) => card.getDescription());
+    return player.getCards().map((card) => card.getDescription());
 }
 
-function createNewGame(playerNames: string[], startingBalance = 1500): Game {
+// Det en spelare ger eller får i ett byte, så som det skickas från frontend.
+type TradeSideBody = { propertyIds: number[]; money: number; jailCards: number };
+
+// De enda åtgärder som är tillåtna medan ett bytesförslag väntar på svar.
+const TRADE_RESPONSE_ACTIONS = ["ACCEPT_TRADE", "DECLINE_TRADE", "CANCEL_TRADE"];
+
+function parseTradeSide(value: unknown): TradeSideBody | null {
+    if (typeof value !== "object" || value === null) return null;
+    const side = value as Partial<TradeSideBody>;
+    if (!Array.isArray(side.propertyIds) || !side.propertyIds.every((id) => typeof id === "number")) return null;
+    if (typeof side.money !== "number" || typeof side.jailCards !== "number") return null;
+    return { propertyIds: side.propertyIds, money: side.money, jailCards: side.jailCards };
+}
+
+function serializeTradeSide(g: Game, side: TradeSideBody) {
+    return {
+        properties: side.propertyIds.map((id) => ({ id, name: g.board.getTile(id)?.getName() ?? `Ruta ${id}` })),
+        money: side.money,
+        jailCards: side.jailCards
+    };
+}
+
+// Åtgärderna spelaren kan välja just nu. Medan ett bytesförslag väntar får bara svar på förslaget göras.
+function getActions(g: Game): string[] {
+    if (g.getPendingTrade()) {
+        return TRADE_RESPONSE_ACTIONS;
+    }
+    const actions = g.getAvailableActions();
+    const activePlayers = g.getPlayers().filter((p) => !p.getIsBankrupt()).length;
+    if (!g.isGameOver() && activePlayers >= 2) {
+        return [...actions, "PROPOSE_TRADE"];
+    }
+    return actions;
+}
+
+function createNewGame(playerNames: string[], startingBalance = 30000): Game {
     const players = playerNames.map((name, index) => {
         const player = new Player(index + 1, name);
         player.balance = startingBalance;
@@ -61,23 +95,16 @@ function getGameState() {
             lastRoll: null,
             currentPlayer: null,
             players: [],
+            tiles: [],
+            pendingTrade: null,
             availableActions: [],
             logs: []
         };
     }
 
+    const pendingTrade = game.getPendingTrade();
     const currentPlayer = game.getCurrentPlayer();
     const currentTile = currentPlayer ? game.board.getTile(currentPlayer.position) : null;
-
-    tiles: game.board.getTiles().map((tile) => ({
-    position: tile.position,
-    name: tile.getName(),
-    type: tile.type,
-    ownerName: tile instanceof Property ? tile.owner?.name ?? null : null,
-    houses: tile instanceof Street ? tile.getHouses() : 0,
-    hasHotel: tile instanceof Street ? tile.hasHotel() : false,
-    isMortgaged: tile instanceof Property ? tile.getIsMortgaged() : false
-    }));
 
     return {
         started: true,
@@ -107,6 +134,23 @@ function getGameState() {
                   }))
               }
             : null,
+        tiles: game.board.getTiles().map((tile) => ({
+            position: tile.position,
+            name: tile.getName(),
+            type: tile.type,
+            ownerName: tile instanceof Property ? tile.owner?.name ?? null : null,
+            houses: tile instanceof Street ? tile.getHouses() : 0,
+            hasHotel: tile instanceof Street ? tile.hasHotel() : false,
+            isMortgaged: tile instanceof Property ? tile.getIsMortgaged() : false
+        })),
+        pendingTrade: pendingTrade
+            ? {
+                  from: pendingTrade.from.name,
+                  to: pendingTrade.to.name,
+                  give: serializeTradeSide(game, pendingTrade.give),
+                  get: serializeTradeSide(game, pendingTrade.get)
+              }
+            : null,
         players: game.getPlayers().map((p) => ({
             name: p.name,
             balance: p.balance,
@@ -114,9 +158,16 @@ function getGameState() {
             inJail: p.inJail,
             isBankrupt: p.getIsBankrupt(),
             cards: getCardDescriptions(p),
-            propertyNames: p.getProperties(game!.board).map((property) => property.getName())
+            jailCards: p.getCards().length,
+            propertyNames: p.getProperties(game!.board).map((property) => property.getName()),
+            properties: p.getProperties(game!.board).map((property) => ({
+                id: property.getTileId(),
+                name: property.getName(),
+                isMortgaged: property.getIsMortgaged(),
+                tradeable: game!.isTradeable(property)
+            }))
         })),
-        availableActions: game.getAvailableActions(),
+        availableActions: getActions(game),
         logs: formatLogs(game.logs)
     };
 }
@@ -151,7 +202,7 @@ app.post("/api/game/start", (req: Request, res: Response) => {
         return;
     }
 
-    const balance = typeof startingBalance === "number" && startingBalance > 0 ? startingBalance : 1500;
+    const balance = typeof startingBalance === "number" && startingBalance > 0 ? startingBalance : 30000;
     game = createNewGame(validPlayers, balance);
     res.json(getGameState());
 });
@@ -159,6 +210,34 @@ app.post("/api/game/start", (req: Request, res: Response) => {
 // Avsluta / nollställ nuvarande omgång och gå tillbaka till lobbyn
 app.post("/api/game/reset", (req: Request, res: Response) => {
     game = null;
+    res.json(getGameState());
+});
+
+// Föreslå ett byte från den som har turen till en annan spelare
+app.post("/api/game/trade/propose", (req: Request, res: Response) => {
+    if (!game) {
+        res.status(400).json({ error: "Inget spel har startats ännu." });
+        return;
+    }
+    if (game.getPhase() === TurnPhase.GameOver) {
+        res.status(400).json({ error: "Spelet är redan slut." });
+        return;
+    }
+
+    const { to, give, get } = req.body as { to?: string; give?: unknown; get?: unknown };
+    const target = game.getPlayers().find((p) => p.name === to);
+    const giveSide = parseTradeSide(give);
+    const getSide = parseTradeSide(get);
+    if (!target || !giveSide || !getSide) {
+        res.status(400).json({ error: "Ogiltigt bytesförslag." });
+        return;
+    }
+
+    const error = game.proposeTrade(target, giveSide, getSide);
+    if (error) {
+        res.status(400).json({ error });
+        return;
+    }
     res.json(getGameState());
 });
 
@@ -182,7 +261,34 @@ app.post("/api/game/action", (req: Request, res: Response) => {
         return;
     }
 
+    // Medan ett bytesförslag väntar får inget annat göras
+    if (game.getPendingTrade() && !TRADE_RESPONSE_ACTIONS.includes(action)) {
+        res.status(400).json({ error: "Svara på bytesförslaget först (acceptera, avvisa eller dra tillbaka)." });
+        return;
+    }
+
     switch (action) {
+        case "PROPOSE_TRADE":
+            res.status(400).json({ error: "Föreslå byten via /api/game/trade/propose." });
+            return;
+
+        case "ACCEPT_TRADE": {
+            const error = game.acceptTrade();
+            if (error) {
+                res.status(400).json({ error });
+                return;
+            }
+            break;
+        }
+
+        case "DECLINE_TRADE":
+            game.declineTrade();
+            break;
+
+        case "CANCEL_TRADE":
+            game.cancelTrade();
+            break;
+
         case "ROLL_DICE":
           game.rollDice();
           game.log(
@@ -201,7 +307,7 @@ app.post("/api/game/action", (req: Request, res: Response) => {
 
         case "PAY_JAIL_FINE":
             if (game.payToLeaveJail()) {
-                game.log(`${player.name} betalade $50 och lämnade fängelset.`);
+                game.log(`${player.name} betalade 1 000 kr och lämnade fängelset.`);
             }
             break;
 

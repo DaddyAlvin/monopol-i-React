@@ -23,6 +23,28 @@ export type BoardTile = {
   isMortgaged: boolean
 }
 
+export type TradeSide = {
+  propertyIds: number[]
+  money: number
+  jailCards: number
+}
+
+export type TradeProperty = {
+  id: number
+  name: string
+  isMortgaged: boolean
+  // false om det finns byggnader i fastighetens färggrupp
+  tradeable: boolean
+}
+
+// Ett bytesförslag som väntar på svar. give är vad den som föreslår ger, get är vad den får.
+export type PendingTrade = {
+  from: string
+  to: string
+  give: { properties: { id: number; name: string }[]; money: number; jailCards: number }
+  get: { properties: { id: number; name: string }[]; money: number; jailCards: number }
+}
+
 export type PlayerInfo = {
   name: string
   balance: number
@@ -30,7 +52,9 @@ export type PlayerInfo = {
   inJail: boolean
   isBankrupt: boolean
   cards: string[]
+  jailCards: number
   propertyNames: string[]
+  properties: TradeProperty[]
 }
 
 export type CurrentPlayer = {
@@ -55,6 +79,7 @@ export type GameState = {
   currentPlayer: CurrentPlayer | null
   players: PlayerInfo[]
   tiles: BoardTile[]
+  pendingTrade: PendingTrade | null
   availableActions: string[]
   logs: LogEntry[]
 }

@@ -4,8 +4,23 @@ import type { Board } from "./board.js";
 import type { Deck } from "./deck.js";
 import type { Dice } from "./dice.js";
 import type { Player } from "./player.js";
-import { Property } from "./property.js";
-import type { Street, Tile } from "./property.js";
+import { Property, Street } from "./property.js";
+import type { Tile } from "./property.js";
+
+// What one player gives in a trade.
+export interface TradeSide {
+    propertyIds: number[];
+    money: number;
+    jailCards: number;
+}
+ 
+// A trade proposed by one player to another. "give" is what the proposer gives away, "get" is what the proposer receives.
+export interface Trade {
+    from: Player;
+    to: Player;
+    give: TradeSide;
+    get: TradeSide;
+}
 
 export class Game {
     private players: Player[];
@@ -74,7 +89,6 @@ export class Game {
             if (tile instanceof Property && tile.owner === null && player.canAfford(tile.getPrice())) {
                 actions.push("BUY_PROPERTY");
             }
-            actions.push("MANAGE_PROPERTIES"); // Bygga hus/hotell, inteckna/avinteckna
             actions.push(this.canRollAgain ? "ROLL_AGAIN" : "END_TURN");
         }
 
@@ -92,7 +106,7 @@ export class Game {
         if (!player || this.phase !== TurnPhase.WaitingForRoll || !player.inJail || !player.canAfford(50)) {
             return false;
         }
-        this.bank.collectPayment(player, 50);
+        this.bank.collectPayment(player, 1000);
         player.leaveJail();
         return true;
     }
@@ -127,8 +141,8 @@ export class Game {
                 // Kommer man ut via dubbel får man flytta, men inte slå igen
                 this.moveAndLand(player, roll);
             } else if (player.addJailTurn() >= 3) {
-                // Tvingas betala $50 efter 3 misslyckade försök
-                this.bank.collectPayment(player, 50);
+                // Tvingas betala 1 000 kr efter 3 misslyckade försök
+                this.bank.collectPayment(player, 1000);
                 player.leaveJail();
                 if (player.balance < 0) {
                     this.phase = TurnPhase.ResolveDebt;
@@ -317,6 +331,124 @@ export class Game {
             case TileType.Property:
                 break;
         }
+    }
+
+     private pendingTrade: Trade | null = null;
+ 
+    // Returns the trade that is waiting for an answer, or null if there is none.
+    getPendingTrade(): Trade | null {
+        return this.pendingTrade;
+    }
+ 
+    // Returns true if the property can be traded: there must be no buildings on it or on any street in its colour group.
+    isTradeable(property: Property): boolean {
+        return property.getGroupProperties(this).every(
+            (p) => !(p instanceof Street) || (p.getHouses() === 0 && !p.hasHotel())
+        );
+    }
+ 
+    // Checks that a player really can give what is offered. Returns an error message, or null if everything is fine.
+    private checkTradeSide(player: Player, side: TradeSide): string | null {
+        if (!Number.isInteger(side.money) || side.money < 0 || !Number.isInteger(side.jailCards) || side.jailCards < 0) {
+            return `Ogiltigt belopp eller antal kort från ${player.name}.`;
+        }
+        if (new Set(side.propertyIds).size !== side.propertyIds.length) {
+            return `Samma fastighet är vald flera gånger av ${player.name}.`;
+        }
+        if (player.balance < side.money) {
+            return `${player.name} har inte råd med ${side.money} kr.`;
+        }
+        if (player.getCards().length < side.jailCards) {
+            return `${player.name} har inte så många kort.`;
+        }
+        for (const id of side.propertyIds) {
+            const tile = this.board.getTile(id);
+            if (!(tile instanceof Property) || tile.owner !== player) {
+                return `${player.name} äger inte fastigheten med id ${id}.`;
+            }
+            if (!this.isTradeable(tile)) {
+                return `${tile.getName()} kan inte bytas eftersom det finns byggnader i dess färggrupp.`;
+            }
+        }
+        return null;
+    }
+ 
+    // Returns a short text about what a trade side contains, used in the log.
+    private describeTradeSide(side: TradeSide): string {
+        const parts = side.propertyIds.map((id) => this.board.getTile(id)?.getName() ?? `ruta ${id}`);
+        if (side.money > 0) parts.push(`${side.money} kr`);
+        if (side.jailCards > 0) parts.push(`${side.jailCards} frikort`);
+        return parts.length > 0 ? parts.join(", ") : "ingenting";
+    }
+ 
+    // Lets the current player propose a trade to another player. Returns an error message, or null if the proposal was made.
+    proposeTrade(to: Player, give: TradeSide, get: TradeSide): string | null {
+        const from = this.getCurrentPlayer();
+        if (!from) return "Ingen aktiv spelare.";
+        if (this.pendingTrade) return "Det finns redan ett förslag som väntar på svar.";
+        if (to === from) return "Du kan inte byta med dig själv.";
+        if (from.getIsBankrupt() || to.getIsBankrupt()) return "Bankrutta spelare kan inte byta.";
+ 
+        const isEmpty = (side: TradeSide) => side.propertyIds.length === 0 && side.money === 0 && side.jailCards === 0;
+        if (isEmpty(give) && isEmpty(get)) return "Förslaget är tomt.";
+ 
+        const error = this.checkTradeSide(from, give) ?? this.checkTradeSide(to, get);
+        if (error) return error;
+ 
+        this.pendingTrade = { from, to, give, get };
+        this.log(`${from.name} föreslår ett byte med ${to.name}: ${from.name} ger ${this.describeTradeSide(give)}, ${to.name} ger ${this.describeTradeSide(get)}.`);
+        return null;
+    }
+ 
+    // Moves money, properties and cards from one player to another. Mortgaged properties stay mortgaged.
+    private transferTradeSide(giver: Player, receiver: Player, side: TradeSide): void {
+        giver.balance -= side.money;
+        receiver.balance += side.money;
+        for (const id of side.propertyIds) {
+            const tile = this.board.getTile(id);
+            if (tile instanceof Property) {
+                tile.owner = receiver;
+            }
+        }
+        for (let i = 0; i < side.jailCards; i++) {
+            const card = giver.useJailCard();
+            if (card) receiver.addCard(card);
+        }
+    }
+ 
+    // The player who was asked accepts the pending trade. Everything is checked again since balances and properties may have changed. Returns an error message, or null if the trade was made.
+    acceptTrade(): string | null {
+        const trade = this.pendingTrade;
+        if (!trade) return "Det finns inget byte att acceptera.";
+ 
+        const error = this.checkTradeSide(trade.from, trade.give) ?? this.checkTradeSide(trade.to, trade.get);
+        if (error) {
+            this.pendingTrade = null;
+            this.log(`Bytet avbröts: ${error}`);
+            return error;
+        }
+ 
+        this.transferTradeSide(trade.from, trade.to, trade.give);
+        this.transferTradeSide(trade.to, trade.from, trade.get);
+        this.pendingTrade = null;
+        this.log(`${trade.to.name} accepterade bytet med ${trade.from.name}.`);
+        return null;
+    }
+ 
+    // The player who was asked declines the pending trade.
+    declineTrade(): void {
+        const trade = this.pendingTrade;
+        if (!trade) return;
+        this.pendingTrade = null;
+        this.log(`${trade.to.name} avvisade ${trade.from.name}s förslag.`);
+    }
+ 
+    // The proposer withdraws the pending trade.
+    cancelTrade(): void {
+        const trade = this.pendingTrade;
+        if (!trade) return;
+        this.pendingTrade = null;
+        this.log(`${trade.from.name} drog tillbaka sitt förslag.`);
     }
 
     isGameOver(): boolean {

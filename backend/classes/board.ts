@@ -23,12 +23,12 @@ export class Board {
         return this.tiles.find(tile => tile.position === position) || null;
     }
 
-    // Calculates the new position of a player after rolling the dice, taking into account passing "Go" and collecting $200.
+    // Calculates the new position of a player after rolling the dice, taking into account passing "Go" and collecting 2 000 kr.
     getNewPosition(currentPosition: number, roll: number, player: Player): number {
         const newPosition = (currentPosition + roll) % this.tiles.length;
         // Passing "Go" means the position wraps around the board.
         if (currentPosition + roll >= this.tiles.length) {
-            player.balance += 200;
+            player.balance += 2000;
         }
         return newPosition;
     }

@@ -16,7 +16,7 @@ export class Player {
         this.id = id;
         this.name = name;
         this.position = 0;
-        this.balance = 1500;
+        this.balance = 30000;
         this.cardInHand = [];
         this.inJail = false;
         this.isBankrupt = false;
@@ -45,7 +45,7 @@ export class Player {
         return this.isBankrupt;
     }
 
-    // Sends the player straight to jail (position 10) without collecting $200 for passing "Go".
+    // Sends the player straight to jail (position 10) without collecting 2 000 kr for passing "Go".
     goToJail(): void {
         this.inJail = true;
         this.position = 10;
@@ -71,6 +71,11 @@ export class Player {
     // Adds a card the player keeps in their hand, for example "get out of jail free".
     addCard(card: Card): void {
         this.cardInHand.push(card);
+    }
+
+        // Returns the cards the player holds.
+    getCards(): Card[] {
+        return this.cardInHand;   // byt till det fältnamn du faktiskt har
     }
 
     // Returns true if the player holds a "get out of jail free" card.

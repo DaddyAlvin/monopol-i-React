@@ -1,16 +1,30 @@
+import { useState } from 'react'
 import './game.css'
-import { useGame } from './components/useGame.ts'
-import Lobby from './components/Lobby.tsx'
-import PlayerBar from './components/PlayerBar.tsx'
-import Board from './components/Board.tsx'
-import ActionPanel from './components/ActionPanel.tsx'
-import PropertyPanel from './components/PropertyPanel.tsx'
-import Log from './components/Log.tsx'
+import { useGame } from './components/useGame'
+import Lobby from './components/Lobby'
+import PlayerBar from './components/PlayerBar'
+import Board from './components/Board'
+import ActionPanel from './components/ActionPanel'
+import PropertyPanel from './components/PropertyPanel'
+import TradePanel from './components/TradePanel.tsx'
+import TradeOffer from './components/TradeOffer.tsx'
+import Log from './components/Log'
 
 function App() {
-  const { gameState, error, loading, fetchGameState, startGame, sendAction, resetToLobby } = useGame()
+  const { gameState, error, loading, fetchGameState, startGame, sendAction, proposeTrade, resetToLobby } = useGame()
+  const [tradeOpen, setTradeOpen] = useState(false)
 
   const current = gameState?.currentPlayer ?? null
+  const pendingTrade = gameState?.pendingTrade ?? null
+
+  // "Föreslå byte" öppnar formuläret här i frontend, alla andra val skickas till servern
+  function handleAction(action: string) {
+    if (action === 'PROPOSE_TRADE') {
+      setTradeOpen(true)
+      return
+    }
+    void sendAction(action)
+  }
 
   return (
     <main className="mp-app">
@@ -49,16 +63,29 @@ function App() {
           ) : (
             current && (
               <>
+                {pendingTrade && <TradeOffer trade={pendingTrade} />}
+
                 <ActionPanel
                   current={current}
                   actions={gameState.availableActions}
                   lastRoll={gameState.lastRoll}
                   loading={loading}
-                  onAction={(action) => void sendAction(action)}
+                  onAction={handleAction}
                 />
+
+                {tradeOpen && !pendingTrade && (
+                  <TradePanel
+                    players={gameState.players}
+                    currentName={current.name}
+                    loading={loading}
+                    onPropose={proposeTrade}
+                    onClose={() => setTradeOpen(false)}
+                  />
+                )}
+
                 <PropertyPanel
                   properties={current.properties}
-                  loading={loading}
+                  loading={loading || pendingTrade !== null}
                   onAction={(action, propertyId) => void sendAction(action, propertyId)}
                 />
               </>

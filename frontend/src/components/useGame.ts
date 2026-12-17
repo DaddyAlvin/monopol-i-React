@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { GameState } from './types'
+import type { GameState, TradeSide } from './types'
 
 const API_BASE = 'http://localhost:3001'
 
@@ -11,8 +11,11 @@ function normalize(data: GameState): GameState {
       ...p,
       cards: p.cards ?? [],
       propertyNames: p.propertyNames ?? [],
+      jailCards: p.jailCards ?? 0,
+      properties: p.properties ?? [],
     })),
     tiles: data.tiles ?? [],
+    pendingTrade: data.pendingTrade ?? null,
     availableActions: data.availableActions ?? [],
     logs: data.logs ?? [],
     currentPlayer: data.currentPlayer
@@ -91,6 +94,30 @@ export function useGame() {
     }
   }
 
+  // Föreslår ett byte. Returnerar true om servern godkände förslaget.
+  async function proposeTrade(to: string, give: TradeSide, get: TradeSide): Promise<boolean> {
+    setLoading(true)
+    try {
+      const response = await fetch(`${API_BASE}/api/game/trade/propose`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to, give, get }),
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        throw new Error(data.error ?? `Bytet misslyckades (HTTP ${response.status})`)
+      }
+      setGameState(normalize(data))
+      setError('')
+      return true
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ett fel uppstod')
+      return false
+    } finally {
+      setLoading(false)
+    }
+  }
+
   async function resetToLobby() {
     setLoading(true)
     try {
@@ -111,5 +138,5 @@ export function useGame() {
     return () => window.clearInterval(interval)
   }, [fetchGameState])
 
-  return { gameState, error, loading, fetchGameState, startGame, sendAction, resetToLobby }
+  return { gameState, error, loading, fetchGameState, startGame, sendAction, proposeTrade, resetToLobby }
 }

@@ -193,16 +193,16 @@ export class Street extends Property{
         switch (this.colourGroup) {
             case ColorGroup.Brown:
             case ColorGroup.LightBlue:
-                return 50;
+                return 1000;
             case ColorGroup.Pink:
             case ColorGroup.Orange:
-                return 100;
+                return 2000;
             case ColorGroup.Red:
             case ColorGroup.Yellow:
-                return 150;
+                return 3000;
             case ColorGroup.Green:
             case ColorGroup.DarkBlue:
-                return 200;
+                return 4000;
         }
     }
 

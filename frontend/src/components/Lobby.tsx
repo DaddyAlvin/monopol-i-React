@@ -7,7 +7,7 @@ type LobbyProps = {
 
 function Lobby({ loading, onStart }: LobbyProps) {
   const [playerNames, setPlayerNames] = useState<string[]>(['Spelare 1', 'Spelare 2'])
-  const [startingBalance, setStartingBalance] = useState<number>(1500)
+  const [startingBalance, setStartingBalance] = useState<number>(30000)
 
   function updatePlayerName(index: number, value: string) {
     setPlayerNames((prev) => prev.map((name, i) => (i === index ? value : name)))
@@ -65,7 +65,7 @@ function Lobby({ loading, onStart }: LobbyProps) {
 
       <p>
         <label>
-          Startkapital per spelare ($){' '}
+          Startkapital per spelare (kr){' '}
           <input
             type="number"
             min={100}

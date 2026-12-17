@@ -20,11 +20,11 @@ function labelFor(action: string, current: CurrentPlayer): string {
     case 'ROLL_AGAIN':
       return 'Slå igen (dubbel)'
     case 'PAY_JAIL_FINE':
-      return 'Betala $50 (lämna fängelse)'
+      return 'Betala 1 000 kr (lämna fängelse)'
     case 'USE_JAIL_CARD':
       return 'Använd frikort'
     case 'BUY_PROPERTY':
-      return `Köp ${current.tileName} ($${current.tilePrice ?? '?'})`
+      return `Köp ${current.tileName} (${current.tilePrice ?? '?'} kr)`
     case 'PAY_RENT':
       return 'Betala hyra'
     case 'END_TURN':
@@ -50,7 +50,7 @@ function describeTile(current: CurrentPlayer): string {
   }
   if (current.tileOwner === null) {
     const tooPoor = current.balance < current.tilePrice ? ' Du har inte råd.' : ''
-    return `${current.tileName} är ledig. Pris $${current.tilePrice}.${tooPoor}`
+    return `${current.tileName} är ledig. Pris ${current.tilePrice} kr.${tooPoor}`
   }
   if (current.tileOwner === current.name) {
     return `Du äger ${current.tileName}.`
@@ -75,7 +75,7 @@ function ActionPanel({ current, actions, lastRoll, loading, onAction }: ActionPa
     <section className="mp-panel">
       <h2>{current.name} har turen</h2>
       <p>
-        Saldo ${current.balance}. Senaste slag: {lastRoll ?? '-'}.
+        Saldo ${current.balance} kr. Senaste slag: {lastRoll ?? '-'}.
       </p>
       <p>{describeTile(current)}</p>
       {current.inJail && <p>Du sitter i fängelse.</p>}

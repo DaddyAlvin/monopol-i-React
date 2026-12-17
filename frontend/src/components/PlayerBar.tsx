@@ -16,7 +16,7 @@ function PlayerBar({ players, currentName }: PlayerBarProps) {
             <div className="mp-player-head">
               <span className="mp-swatch" style={{ background: PLAYER_COLORS[index % PLAYER_COLORS.length] }} />
               <strong>{p.name}</strong>
-              <span className="mp-balance">${p.balance}</span>
+              <span className="mp-balance">{p.balance} kr</span>
             </div>
             <div>
               Ruta {p.position}

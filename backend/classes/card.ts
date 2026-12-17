@@ -31,18 +31,18 @@ export class Card {
 
         switch (this.effectType) {
             case "move": {
-                // Moves the player forward (or backward if negative) a number of steps and collects $200 when passing "Go".
+                // Moves the player forward (or backward if negative) a number of steps and collects 2 000 kr when passing "Go".
                 const target = player.position + this.cardEffect;
                 if (target >= boardSize) {
-                    player.balance += 200;
+                    player.balance += 2000;
                 }
                 player.position = (target + boardSize) % boardSize;
                 break;
             }
             case "moveTo":
-                // Moves the player to the position in cardEffect and collects $200 when passing "Go".
+                // Moves the player to the position in cardEffect and collects 2 000 kr when passing "Go".
                 if (this.cardEffect < player.position) {
-                    player.balance += 200;
+                    player.balance += 2000;
                 }
                 player.position = this.cardEffect;
                 break;
