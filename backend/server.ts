@@ -69,6 +69,16 @@ function getGameState() {
     const currentPlayer = game.getCurrentPlayer();
     const currentTile = currentPlayer ? game.board.getTile(currentPlayer.position) : null;
 
+    tiles: game.board.getTiles().map((tile) => ({
+    position: tile.position,
+    name: tile.getName(),
+    type: tile.type,
+    ownerName: tile instanceof Property ? tile.owner?.name ?? null : null,
+    houses: tile instanceof Street ? tile.getHouses() : 0,
+    hasHotel: tile instanceof Street ? tile.hasHotel() : false,
+    isMortgaged: tile instanceof Property ? tile.getIsMortgaged() : false
+    }));
+
     return {
         started: true,
         phase: game.getPhase(),

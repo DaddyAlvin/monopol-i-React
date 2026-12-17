@@ -1,0 +1,328 @@
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap");
+
+/* Färger: ändra här för att byta tema */
+:root {
+  --mp-table: #14483d;
+  --mp-card: #ffffff;
+  --mp-ink: #172a26;
+  --mp-muted: #5d6f6a;
+  --mp-line: #e3e9e7;
+  --mp-accent: #ffc247;
+  --mp-danger: #c4321f;
+  --mp-radius: 12px;
+}
+
+body:has(.mp-app) {
+  margin: 0;
+  background: var(--mp-table);
+}
+
+.mp-app {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1200px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  color: #ffffff;
+  font-family: "Outfit", system-ui, sans-serif;
+  line-height: 1.45;
+  text-align: left;
+}
+
+/* Utan bräde (t.ex. lobbyn) hålls innehållet smalt */
+.mp-app:not(:has(.mp-board)) {
+  max-width: 640px;
+}
+
+.mp-app *,
+.mp-app *::before,
+.mp-app *::after {
+  box-sizing: border-box;
+}
+
+.mp-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.mp-header h1 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  color: inherit;
+}
+
+.mp-error {
+  padding: 10px 14px;
+  border-radius: var(--mp-radius);
+  background: #ffe9e6;
+  color: #86200f;
+  font-weight: 500;
+}
+
+/* Brädet: bilden ligger i botten och canvasen ritas exakt ovanpå.
+   Lägg ingen padding på ramen, då hamnar canvasen snett. */
+.mp-board {
+  margin: 16px 0;
+}
+
+.mp-board-frame {
+  position: relative;
+  width: min(100%, 72vh);
+  margin: 0 auto;
+  background: var(--mp-card);
+  box-shadow: 0 0 0 6px var(--mp-card), 0 20px 40px rgb(0 0 0 / 0.3);
+}
+
+.mp-board-image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.mp-board-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* När bilden saknas ligger canvasen i flödet och bestämmer själv storleken */
+.mp-board-canvas-flow {
+  position: static;
+  display: block;
+  height: auto;
+}
+
+.mp-board-caption {
+  margin: 14px 0 0;
+  font-size: 13px;
+  text-align: center;
+  color: #b9d3cc;
+}
+
+.mp-players {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.mp-player,
+.mp-panel {
+  border-radius: var(--mp-radius);
+  background: var(--mp-card);
+  color: var(--mp-ink);
+}
+
+.mp-player {
+  padding: 10px 12px;
+  border: 3px solid transparent;
+  font-size: 13px;
+}
+
+.mp-player-turn {
+  border-color: var(--mp-accent);
+}
+
+.mp-player-out {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+
+.mp-player-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mp-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 -2px 3px rgb(0 0 0 / 0.3);
+}
+
+.mp-balance {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-panel {
+  margin: 12px 0;
+  padding: 16px 18px;
+}
+
+.mp-panel h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 600;
+  color: inherit;
+}
+
+.mp-panel p {
+  margin: 6px 0;
+}
+
+.mp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 0;
+}
+
+.mp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.mp-btn {
+  padding: 9px 16px;
+  border: 1px solid #c5d1ce;
+  border-radius: 8px;
+  background: var(--mp-card);
+  color: var(--mp-ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mp-btn:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+.mp-btn:focus-visible {
+  outline: 3px solid var(--mp-accent);
+  outline-offset: 2px;
+}
+
+.mp-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.mp-btn-primary {
+  border-color: var(--mp-accent);
+  background: var(--mp-accent);
+  font-weight: 600;
+}
+
+.mp-btn-danger {
+  border-color: var(--mp-danger);
+  background: var(--mp-danger);
+  color: #ffffff;
+}
+
+.mp-btn-small {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.mp-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mp-list li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--mp-line);
+}
+
+.mp-list li:last-child {
+  border-bottom: 0;
+}
+
+.mp-property {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-property-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.mp-log {
+  max-height: 240px;
+  overflow: auto;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dator: brädet till vänster, allt annat i en smal kolumn till höger */
+@media (min-width: 900px) {
+  .mp-app:has(> .mp-board) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-rows: repeat(12, auto) 1fr;
+    align-content: start;
+    align-items: start;
+    column-gap: 32px;
+  }
+
+  .mp-app:has(> .mp-board) > * {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  .mp-app:has(> .mp-board) > :not(.mp-header, .mp-board) {
+    margin: 0 0 12px;
+  }
+
+  .mp-app:has(> .mp-board) > .mp-header {
+    grid-column: 1 / -1;
+  }
+
+  .mp-app:has(> .mp-board) > .mp-board {
+    grid-column: 1;
+    grid-row: 2 / -1;
+    position: sticky;
+    top: 16px;
+    margin: 6px;
+  }
+
+  .mp-board-frame {
+    width: min(100%, 80vh);
+  }
+}
+
+/* Mobil */
+@media (max-width: 600px) {
+  .mp-app {
+    padding: 16px 12px 32px;
+  }
+
+  .mp-header h1 {
+    font-size: 24px;
+  }
+
+  .mp-players {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+
+  .mp-panel {
+    padding: 14px;
+  }
+
+  .mp-actions .mp-btn {
+    flex: 1 1 140px;
+    min-height: 44px;
+  }
+}
